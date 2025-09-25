@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>Roulette Admin</title>
+<style>
+body{font-family:Arial;text-align:center;margin-top:20px;}
+#playersList{max-width:700px;margin:10px auto;text-align:left;}
+#playersList .row{padding:6px;border-bottom:1px solid #eee;}
+</style>
+</head>
+<body>
+<h1>Roulette Admin Panel</h1>
+
+<div>
+  <button onclick="setOutcome('win')">Force Win Next Round</button>
+  <button onclick="setOutcome('lose')">Force Lose Next Round</button>
+  <button onclick="setOutcome('none')">Reset Outcome</button>
+  <button onclick="spinNow()">Spin Round (apply to all)</button>
+</div>
+
+<p id="adminStatus">ForceOutcome: --</p>
+
+<h3>Players / Bets (live)</h3>
+<div id="playersList"></div>
+
+<h3>Last Spin Result</h3>
+<div id="lastResult"></div>
+
+<script>
+const backendURL = "https://script.google.com/macros/s/AKfycbz5eu5OneovkTzAbBpyI2d13pbU3H1R7oIR6MTTlDsSEhRLCDykBoWNQmHfyd6x8OSaeQ/exec"; // <-- replace
+let refreshInterval = null;
+
+async function setOutcome(o){
+  await fetch(backendURL,{method:'POST', body: JSON.stringify({action:'setAdmin', outcome: o})});
+  document.getElementById('adminStatus').textContent = 'ForceOutcome: ' + o;
+}
+
+async function getAdmin(){
+  const res = await fetch(backendURL,{method:'POST', body: JSON.stringify({action:'getAdmin'})});
+  const data = await res.json();
+  document.getElementById('adminStatus').textContent = 'ForceOutcome: ' + data.forceOutcome;
+}
+
+async function refreshPlayers(){
+  const res = await fetch(backendURL,{method:'POST', body: JSON.stringify({action:'getPlayers'})});
+  const players = await res.json();
+  const list = document.getElementById('playersList');
+  list.innerHTML = '';
+  players.forEach(p => {
+    const streakColor = p.streak > 0 ? 'green' : (p.streak < 0 ? 'red' : 'black');
+    const streakText = p.streak > 0 ? `↑${p.streak}` : (p.streak < 0 ? `↓${Math.abs(p.streak)}` : '');
+    const betText = (p.hasBet && p.lastBet) ? p.lastBet : `<span style="color:orange">No Bet</span>`;
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<strong style="color:${streakColor}">${p.name}</strong> — Bet: ${betText} — Balance: ₹${p.balance} ${streakText}`;
+    list.appendChild(row);
+  });
+}
+
+async function spinNow(){
+  const res = await fetch(backendURL,{method:'POST', body: JSON.stringify({action:'spinRound'})});
+  const data = await res.json();
+  // show results
+  let html = `<strong>Ball landed on ${data.finalNumber} (${data.finalColor})</strong><br>`;
+  data.results.forEach(r=>{
+    html += `${r.name}: ${r.hadBet ? (r.won ? 'WON' : 'LOST') : 'No Bet'} — balance: ₹${r.oldBalance} → ₹${r.newBalance}<br>`;
+  });
+  document.getElementById('lastResult').innerHTML = html;
+  // refresh players list after spin
+  await refreshPlayers();
+  await getAdmin();
+}
+
+async function start(){
+  await getAdmin();
+  await refreshPlayers();
+  refreshInterval = setInterval(async ()=>{ await refreshPlayers(); await getAdmin(); }, 3000);
+}
+start();
+</script>
+</body>
+</html>

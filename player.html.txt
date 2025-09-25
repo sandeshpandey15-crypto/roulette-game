@@ -1,0 +1,139 @@
+!DOCTYPE html
+html
+head
+meta charset=UTF-8
+titleRoulette Game - Playertitle
+style
+body{font-familyArial;text-aligncenter;margin-top20px;}
+#wheelContainer{width300px;height300px;border-radius50%;border5px solid #333;margin20px auto;}
+#marker{width0;height0;border-left15px solid transparent;border-right15px solid transparent;border-bottom25px solid red;margin0 auto;}
+.player{margin5px 0;}
+#playersList{max-width600px;margin10px auto;text-alignleft;}
+#playersList .row{padding6px;border-bottom1px solid #eee;}
+.no-bet{colororange;}
+style
+head
+body
+h1Roulette Game (Player)h1
+
+div id=loginDiv
+  input type=text id=playerName placeholder=Enter your name
+  button id=enterBtnEnter Gamebutton
+div
+
+div id=gameDiv style=displaynone;
+  p id=balanceBalance ₹0p
+
+  select id=betSelectselect
+  button id=placeBetBtnPlace Betbutton
+
+  p id=betTimerBetting Time 20sp
+  p id=roundTimerRound starts when admin spinsp
+
+  div id=messagediv
+
+  h3Players (live)h3
+  div id=playersListdiv
+div
+
+script
+const backendURL = httpsscript.google.commacrossAKfycbz5eu5OneovkTzAbBpyI2d13pbU3H1R7oIR6MTTlDsSEhRLCDykBoWNQmHfyd6x8OSaeQexec;  -- REPLACE THIS with your Apps Script URL
+const numbers = Array.from({length37},(_,i)=({numi, color i===0  'green'  (i%2===0  'black'  'red') }));
+
+ Fill select with bet options (red, black, 0, 1-36)
+const betSelect = document.getElementById('betSelect');
+betSelect.innerHTML = `option value=redRedoptionoption value=blackBlackoptionoption value=green00option`;
+for(let i=1;i=36;i++){ const opt = document.createElement('option'); opt.value = String(i); opt.text = String(i); betSelect.appendChild(opt); }
+
+let player = {name, balance0, streak0, lastBet, hasBetfalse};
+let players = [];
+let bettingTime = 20;
+let betInterval = null;
+let refreshInterval = null;
+
+document.getElementById('enterBtn').onclick = login;
+document.getElementById('placeBetBtn').onclick = placeBet;
+
+async function login(){
+  const name = document.getElementById('playerName').value.trim();
+  if(!name){ alert('Enter your name'); return; }
+  const res = await fetch(backendURL, { method'POST', body JSON.stringify({action'getPlayer', name name}) });
+  player = await res.json();
+  document.getElementById('loginDiv').style.display = 'none';
+  document.getElementById('gameDiv').style.display = 'block';
+  updateBalance();
+  startBettingTimer();
+   start polling players list every 3 seconds
+  await refreshPlayersList();
+  refreshInterval = setInterval(refreshPlayersList, 3000);
+}
+
+function updateBalance(){
+  document.getElementById('balance').textContent = `Balance ₹${player.balance}`;
+}
+
+async function placeBet(){
+  if(bettingTime = 0){ alert('Betting closed for this round'); return; }
+  const bet = document.getElementById('betSelect').value;
+  player.lastBet = bet;
+  player.hasBet = true;
+  document.getElementById('message').innerHTML = `You bet ${bet}`;
+   update on server
+  await fetch(backendURL, { method'POST', body JSON.stringify({action'updatePlayer', name player.name, balance player.balance, streak player.streak, lastBet player.lastBet, hasBet player.hasBet}) });
+  await refreshPlayersList();
+}
+
+async function refreshPlayersList(){
+  try {
+    const res = await fetch(backendURL, { method'POST', body JSON.stringify({action'getPlayers'}) });
+    players = await res.json();
+    renderPlayersList();
+     update local copy of this player's balancestreak if sheet changed
+    const me = players.find(p = p.name === player.name);
+    if(me){
+      player.balance = me.balance;
+      player.streak = me.streak;
+      player.lastBet = me.lastBet;
+      player.hasBet = me.hasBet;
+      updateBalance();
+    }
+  } catch(err){
+    console.error('refreshPlayersList error', err);
+  }
+}
+
+function renderPlayersList(){
+  const list = document.getElementById('playersList');
+  list.innerHTML = '';
+  players.forEach(p = {
+    const streakColor = p.streak  0  'green'  (p.streak  0  'red'  'black');
+    const streakText = p.streak  0  `↑${p.streak}`  (p.streak  0  `↓${Math.abs(p.streak)}`  '');
+    const betText = (p.hasBet && p.lastBet)  p.lastBet  `span class=no-betNo Betspan`;
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `strong style=color${streakColor}${p.name}strong — Bet ${betText} — Balance ₹${p.balance} ${streakText}`;
+    list.appendChild(row);
+  });
+}
+
+ Betting timer (client-side UI only). Admin will perform central spin.
+function startBettingTimer(){
+  clearInterval(betInterval);
+  bettingTime = 20;
+  document.getElementById('betTimer').textContent = `Betting Time ${bettingTime}s`;
+  document.getElementById('placeBetBtn').disabled = false;
+
+  betInterval = setInterval(() = {
+    bettingTime--;
+    document.getElementById('betTimer').textContent = `Betting Time ${bettingTime}s`;
+    if (bettingTime = 0){
+      clearInterval(betInterval);
+      document.getElementById('betTimer').textContent = 'Betting closed! Wait for admin to Spin Round';
+      document.getElementById('placeBetBtn').disabled = true;
+       after betting closes the admin should click Spin Round on admin page
+    }
+  }, 1000);
+}
+script
+body
+html
